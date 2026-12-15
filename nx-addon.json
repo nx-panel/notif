@@ -225,9 +225,9 @@
     }
   ],
   "setup": "/nx/setup",
-  "signature": "Ojd+MbWt31ldjZ0GHYD4G8HmtCCrRIhjp7qMYmO1QzxOs5H+oaE+BvdBgnkoqBqfmmZvwHmctk6Juj2SNs+6CA==",
+  "signature": "jDUFaMHAfvXFwcdLcyJIJRH4ARiAEnuYP/VF+Yu2q1BI5QB3rO0iRbneRFuQ7X5/pGZQ6SBi9+iRCZ16U645Bg==",
   "slug": "notif",
   "ui": "/",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "webhook": "/nx/events"
 }
