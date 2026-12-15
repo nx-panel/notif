@@ -91,7 +91,7 @@ export interface Status {
   version: string
   database: string
   claimCode?: string
-  panel?: { id: string; url: string; version: string; registeredAt: number }
+  panel?: { id: string; url: string; registeredAt: number }
   scopes: string[]
   accounts?: number
   panelError?: string

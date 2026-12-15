@@ -107,8 +107,6 @@ onMounted(async () => {
           {{ t('dashboard.panelError') }}: {{ status.panelError }}
         </Message>
         <dl>
-          <dt>{{ t('dashboard.panelVersion') }}</dt>
-          <dd class="mono">{{ status.panel.version || '—' }}</dd>
           <dt>{{ t('dashboard.since') }}</dt>
           <dd>{{ when(status.panel.registeredAt) }}</dd>
           <dt v-if="status.accounts !== undefined">{{ t('dashboard.accounts') }}</dt>

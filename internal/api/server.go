@@ -182,7 +182,7 @@ func (s *Server) registered(c addon.Credentials) {
 			log.Printf("users: forget the accounts of panel %s: %v", last.ID, err)
 		}
 	}
-	s.db.Save(&model.Panel{ID: panelID(c), URL: c.Panel.URL, Version: c.Panel.Version, RegisteredAt: time.Now().Unix()})
+	s.db.Save(&model.Panel{ID: panelID(c), URL: c.Panel.URL, RegisteredAt: time.Now().Unix()})
 	go func() {
 		if err := s.users.Full(context.Background()); err != nil {
 			log.Printf("users: the first read: %v", err)

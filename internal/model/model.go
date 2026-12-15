@@ -35,7 +35,6 @@ type Session struct {
 type Panel struct {
 	ID           string `json:"id" gorm:"primaryKey"`
 	URL          string `json:"url" gorm:"not null"`
-	Version      string `json:"version" gorm:"not null;default:''"`
 	RegisteredAt int64  `json:"registeredAt" gorm:"not null"`
 	RemovedAt    int64  `json:"removedAt" gorm:"not null;default:0"`
 }
