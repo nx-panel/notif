@@ -220,7 +220,7 @@ async function sendTest() {
 // The variables an SMS template's lines may use: the notices' own, and
 // the rendered title and text.
 const smsVars =
-  '{name} {group} {days} {expiry} {traffic_used} {traffic_total} {traffic_left} {percent} {added} {sub_url} {channel} {title} {text}'
+  '{name} {group} {days} {expiry} {traffic_used} {traffic_total} {traffic_left} {percent} {added} {delete_date} {sub_url} {channel} {title} {text}'
 
 const variables =
   '{{.Text}}  {{.Title}}  {{.Address}}  {{.Name}}  {{.Secret}}  {{.ID}}  {{.Key}}  {{.Vars.name}}\n' +

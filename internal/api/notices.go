@@ -126,9 +126,11 @@ func (s *Server) handleNoticePreview(w http.ResponseWriter, r *http.Request, _ m
 		Name: "ana", Group: "gold", SubURL: "https://sub.example.com/sub/3f9a1c", Expiry: now + 3*86400 - 600,
 		Volume: 50 << 30, Used: 42 << 30,
 	}
-	d := model.Delivery{Kind: notices.KindCustom, Title: b.Title, Body: b.Body, Vars: model.JSON[map[string]string]{V: map[string]string{
-		"added": strconv.FormatInt(10<<30, 10),
-	}}}
+	vars := map[string]string{"added": strconv.FormatInt(10<<30, 10), "delete_at": strconv.FormatInt(now+3*86400-600, 10)}
+	if b.Kind == "deleting_soon" {
+		u.Expiry, vars["days"] = now-87*86400, "3"
+	}
+	d := model.Delivery{Kind: notices.KindCustom, Title: b.Title, Body: b.Body, Vars: model.JSON[map[string]string]{V: vars}}
 	m := notices.Load(s.db).Render(d, u, model.Channel{Name: "Telegram"}, b.Lang)
 	writeJSON(w, http.StatusOK, map[string]string{"title": m.Title, "body": m.Text})
 }

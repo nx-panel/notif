@@ -137,6 +137,9 @@ func (b Book) Vars(d model.Delivery, u model.User, lang string) map[string]strin
 	} else {
 		vars["traffic_total"], vars["traffic_left"], vars["percent"] = un[0], un[0], Digits(lang, "0")
 	}
+	if at := num("delete_at", 0); at > 0 {
+		vars["delete_date"] = Date(at, lang, b.calendar, b.loc)
+	}
 	if a := num("added", 0); a > 0 {
 		vars["added"] = Traffic(a, lang)
 	}

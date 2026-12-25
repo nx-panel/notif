@@ -150,7 +150,7 @@ var eventKinds = map[string]string{
 	"user.created": "created", "user.activated": "activated", "user.first_fetch": "first_fetch",
 	"user.renewed": "renewed", "user.expired": "expired", "user.quota_reached": "quota_reached",
 	"user.disabled": "disabled", "user.enabled": "restored", "user.device_limit_reached": "device_limit",
-	"user.deleted": "deleted",
+	"user.deleted": "deleted", "user.deleting_soon": "deleting_soon",
 }
 
 // ClockMargin is how far ahead of Notif's clock an expiry may lie and
@@ -164,7 +164,7 @@ const ClockMargin = 10 * time.Minute
 // would tell something no longer true.
 func outdated(kind string, u model.User, now int64) bool {
 	switch kind {
-	case "expired":
+	case "expired", "deleting_soon":
 		// Notif's clock may run behind the panel's: only an expiry well
 		// ahead of it says the account was renewed since.
 		return u.Expiry <= 0 || u.Expiry > now+int64(ClockMargin/time.Second)
@@ -192,6 +192,8 @@ func (w *Watch) Event(e addon.Event, u model.User) error {
 		Reason string `json:"reason"`
 		Expiry int64  `json:"expiry"`
 		Volume int64  `json:"volume"`
+		// user.deleting_soon: the date the panel's automatic delete keeps to.
+		DeletesAt int64 `json:"deletesAt"`
 	}
 	_ = json.Unmarshal(e.Data, &data)
 	// The enforcer's disabling for the account's own expiry or volume is
@@ -209,6 +211,14 @@ func (w *Watch) Event(e addon.Event, u model.User) error {
 	}
 	if data.Volume > 0 {
 		vars["volume"] = strconv.FormatInt(data.Volume, 10)
+	}
+	if kind == "deleting_soon" {
+		left := data.DeletesAt - w.now().Unix()
+		if left <= 0 {
+			return nil // delivered too late to act on: the deletion tells itself
+		}
+		vars["delete_at"] = strconv.FormatInt(data.DeletesAt, 10)
+		vars["days"] = strconv.FormatInt((left+86399)/86400, 10)
 	}
 	st, err := w.state()
 	if err != nil {

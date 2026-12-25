@@ -365,6 +365,10 @@ const en = {
         name: 'Expired',
         about: 'The account’s time ran out.',
       },
+      deleting_soon: {
+        name: 'Will be deleted soon',
+        about: 'The panel’s automatic delete will remove the expired account in a few days.',
+      },
       quota_reached: {
         name: 'Traffic used up',
         about: 'The account used all its traffic.',
@@ -903,6 +907,10 @@ const fa: Messages = {
         name: 'انقضا',
         about: 'مدت حساب تمام شد.',
       },
+      deleting_soon: {
+        name: 'نزدیک شدن حذف',
+        about: 'حذف خودکار پنل چند روز دیگر این حساب منقضی را حذف می‌کند.',
+      },
       quota_reached: {
         name: 'تمام شدن ترافیک',
         about: 'حساب همهٔ ترافیکش را مصرف کرد.',
@@ -1440,6 +1448,10 @@ const ru: Messages = {
         name: 'Срок истёк',
         about: 'Срок аккаунта закончился.',
       },
+      deleting_soon: {
+        name: 'Скоро удаление',
+        about: 'Автоудаление панели через несколько дней удалит истёкший аккаунт.',
+      },
       quota_reached: {
         name: 'Трафик исчерпан',
         about: 'Аккаунт израсходовал весь трафик.',
@@ -1969,6 +1981,10 @@ const zh: Messages = {
       expired: {
         name: '已到期',
         about: '账户时间已用完。',
+      },
+      deleting_soon: {
+        name: '即将删除',
+        about: '面板的自动删除将在几天后删除该过期账户。',
       },
       quota_reached: {
         name: '流量用完',

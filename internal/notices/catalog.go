@@ -24,6 +24,7 @@ var Catalog = []Def{
 	{Kind: "traffic_warning", Family: "schedule", On: true, Vars: append([]string{"percent"}, common...)},
 	{Kind: "renewed", Family: "event", On: true, Vars: common},
 	{Kind: "expired", Family: "event", On: true, Vars: common},
+	{Kind: "deleting_soon", Family: "event", On: true, Vars: append([]string{"delete_date"}, common...)},
 	{Kind: "quota_reached", Family: "event", On: true, Vars: common},
 	{Kind: "created", Family: "event", On: true, Vars: common},
 	{Kind: "disabled", Family: "event", On: true, Vars: common},
@@ -82,6 +83,12 @@ var builtin = map[string]map[string]text{
 		"fa": {"حساب منقضی شد", "{name}، مدت حساب شما در {expiry} تمام شد. برای تمدید با ما در تماس باشید."},
 		"ru": {"Срок аккаунта истёк", "{name}, срок вашего аккаунта истёк {expiry}. Свяжитесь с нами, чтобы продлить его."},
 		"zh": {"账户已到期", "{name}，您的账户已于 {expiry} 到期。如需续期请联系我们。"},
+	},
+	"deleting_soon": {
+		"en": {"Your account will be deleted", "{name}, your account expired on {expiry} and will be deleted in {days} days, on {delete_date}. To keep it, with the same subscription link, contact us to renew it before then."},
+		"fa": {"حساب شما حذف می‌شود", "{name}، حساب شما در {expiry} تمام شده و {days} روز دیگر، در {delete_date}، حذف می‌شود. اگر می‌خواهید حساب و همین لینک اشتراک بماند، پیش از آن برای تمدید با ما در تماس باشید."},
+		"ru": {"Ваш аккаунт будет удалён", "{name}, срок вашего аккаунта истёк {expiry}, и через {days} дн., {delete_date}, он будет удалён. Чтобы сохранить аккаунт и ту же ссылку на подписку, свяжитесь с нами и продлите его до этой даты."},
+		"zh": {"您的账户即将删除", "{name}，您的账户已于 {expiry} 到期，将在 {days} 天后（{delete_date}）删除。如需保留账户和原订阅链接，请在此之前联系我们续期。"},
 	},
 	"quota_reached": {
 		"en": {"Traffic used up", "{name}, your account has used all {traffic_total} of its traffic. Contact us to add more."},

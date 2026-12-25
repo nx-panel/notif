@@ -2,7 +2,9 @@ package watch
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -277,5 +279,41 @@ func TestAClockBehindThePanels(t *testing.T) {
 	}
 	if got := queued(gdb, "expired"); len(got) != 1 || got[0].UserID != 1 {
 		t.Fatalf("expired: %+v", got)
+	}
+}
+
+// TestTheNoticeBeforeADeletion: told once with the date the panel keeps to
+// and the days until it, and not to an account renewed since, nor once the
+// date has passed.
+func TestTheNoticeBeforeADeletion(t *testing.T) {
+	w, gdb, now := setup(t)
+	old := user(gdb, 1, func(u *model.User) { u.Expiry = now.Unix() - 90*day; u.Enable = false })
+	at := now.Unix() + 3*day
+	data := func(at int64) []byte {
+		return fmt.Appendf(nil, `{"userId":1,"expiry":%d,"deletesAt":%d,"daysLeft":3}`, old.Expiry, at)
+	}
+	e := addon.Event{ID: 40, Time: 1000, Event: "user.deleting_soon", Data: data(at)}
+	for range 2 {
+		if err := w.Event(e, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := queued(gdb, "deleting_soon")
+	if len(got) != 1 || got[0].Vars.V["days"] != "3" {
+		t.Fatalf("queued %+v", got)
+	}
+	m := notices.Load(gdb).Render(got[0], old, model.Channel{Kind: "telegram"}, "en")
+	if want := notices.Load(gdb).Vars(got[0], old, "en")["delete_date"]; want == "" || !strings.Contains(m.Text, "in 3 days, on "+want) {
+		t.Fatalf("told %q", m.Text)
+	}
+	renewed := user(gdb, 2, func(u *model.User) { u.Expiry = now.Unix() + 30*day })
+	if err := w.Event(addon.Event{ID: 41, Event: "user.deleting_soon", Data: data(at)}, renewed); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Event(addon.Event{ID: 42, Event: "user.deleting_soon", Data: data(now.Unix() - 1)}, old); err != nil {
+		t.Fatal(err)
+	}
+	if got := queued(gdb, "deleting_soon"); len(got) != 1 {
+		t.Fatalf("%d notices, want 1", len(got))
 	}
 }

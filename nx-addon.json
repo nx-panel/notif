@@ -17,6 +17,7 @@
     "user.enabled",
     "user.disabled",
     "user.expired",
+    "user.deleting_soon",
     "user.quota_reached",
     "user.device_limit_reached",
     "user.deleted",
@@ -212,7 +213,7 @@
   "name": "NX Notif",
   "publisher": "NX",
   "requires": {
-    "panel": "\u003e=0.1.0"
+    "panel": "\u003e=0.4.2"
   },
   "scopes": [
     {
