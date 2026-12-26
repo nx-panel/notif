@@ -317,3 +317,64 @@ func TestTheNoticeBeforeADeletion(t *testing.T) {
 		t.Fatalf("%d notices, want 1", len(got))
 	}
 }
+
+// TestARenewalCallsTheDeletionOff: a renewal cancels the notice of the
+// deletion still waiting, held by the quiet hours or not, however long ago
+// it was raised and with the renewal's own notice off; one that only added
+// traffic leaves the expiry, so the panel still deletes and it stays.
+func TestARenewalCallsTheDeletionOff(t *testing.T) {
+	w, gdb, now := setup(t)
+	expiry := now.Unix() - 90*day
+	at := now.Unix() + 3*day
+	for id := uint(1); id <= 3; id++ {
+		u := user(gdb, id, func(u *model.User) { u.Expiry = expiry })
+		if err := w.Event(addon.Event{ID: uint64(50 + id), Event: "user.deleting_soon", Data: fmt.Appendf(nil, `{"userId":%d,"expiry":%d,"deletesAt":%d,"daysLeft":3}`, id, expiry, at)}, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gdb.Model(&model.Delivery{}).Where("user_id = 1").Update("status", model.DeliveryHeld)
+	*now = now.Add(9 * time.Hour)
+	gdb.Save(&model.Notice{Kind: "renewed", Enabled: false})
+	for id, exp := range map[uint]int64{1: now.Unix() + 30*day, 2: 0, 3: expiry} {
+		u := user(gdb, id, func(u *model.User) { u.Expiry = exp })
+		if err := w.Event(addon.Event{ID: uint64(60 + id), Event: "user.renewed"}, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[uint]string{1: model.DeliveryCancelled, 2: model.DeliveryCancelled, 3: model.DeliveryQueued}
+	for _, d := range queued(gdb, "deleting_soon") {
+		if d.Status != want[d.UserID] {
+			t.Errorf("account %d: %s, want %s", d.UserID, d.Status, want[d.UserID])
+		}
+	}
+}
+
+// TestTheDaysBeforeADeletion: the panel's count, with Notif's clock a
+// little behind or ahead of it, or well behind; fewer when the event comes
+// late.
+func TestTheDaysBeforeADeletion(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		left int64 // until the deletion, by Notif's clock
+		days string
+	}{
+		{"behind", 3*day + 5, "3"},
+		{"ahead", 3*day - 5, "3"},
+		{"an hour behind", 3*day + 3600, "3"},
+		{"a day late", 2 * day, "2"},
+		{"a day late and behind", 2*day + 5, "2"},
+		{"the last minutes", 300, "1"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w, gdb, now := setup(t)
+			u := user(gdb, 1, func(u *model.User) { u.Expiry = now.Unix() - 90*day })
+			data := fmt.Appendf(nil, `{"userId":1,"expiry":%d,"deletesAt":%d,"daysLeft":3}`, u.Expiry, now.Unix()+c.left)
+			if err := w.Event(addon.Event{ID: 70, Event: "user.deleting_soon", Data: data}, u); err != nil {
+				t.Fatal(err)
+			}
+			if got := queued(gdb, "deleting_soon"); len(got) != 1 || got[0].Vars.V["days"] != c.days {
+				t.Fatalf("queued %+v, want %s days", got, c.days)
+			}
+		})
+	}
+}

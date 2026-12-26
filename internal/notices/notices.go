@@ -17,8 +17,11 @@ import (
 
 // The channel test and the admin's own message.
 const (
-	KindTest   = "test"
-	KindCustom = "custom"
+	KindTest = "test"
+	// KindDeletingSoon tells an expired account of the panel's automatic
+	// delete; the outbox checks it is still true before sending it.
+	KindDeletingSoon = "deleting_soon"
+	KindCustom       = "custom"
 )
 
 // Language is the user's: their contact card's "lang" when it is one Notif

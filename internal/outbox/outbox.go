@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -60,6 +61,10 @@ type Outbox struct {
 	// SubURL reads an account's subscription link from the panel, for a
 	// notice that names it: the copy never keeps the link's secret.
 	SubURL func(ctx context.Context, userID uint) (string, error)
+	// Account reads an account from the panel as it is now, for a notice a
+	// renewal makes untrue (deletionOff); one the panel no longer has comes
+	// back marked gone. Without it the copy is what there is to go by.
+	Account func(ctx context.Context, userID uint) (model.User, error)
 
 	kick chan struct{}
 	mu   sync.Mutex
@@ -321,7 +326,13 @@ func (o *Outbox) process(ctx context.Context, p *pass, id uint) {
 	}
 	now := o.Now()
 	var u model.User
-	found := o.DB.First(&u, d.UserID).Error == nil
+	err := o.DB.First(&u, d.UserID).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		// Not read is not gone: tried again, as below.
+		o.set(&d, map[string]any{"status": model.DeliveryQueued, "next_at": now.Add(time.Minute).Unix()})
+		return
+	}
+	found := err == nil
 	// A delivery made before the copy was forgotten (users.Sync.Forget) was
 	// meant for an account of the panel Notif has left; the account under
 	// its id now is another panel's, another person's, whatever state the
@@ -333,6 +344,12 @@ func (o *Outbox) process(ctx context.Context, p *pass, id uint) {
 	} else if d.ID <= last {
 		o.set(&d, map[string]any{"status": model.DeliveryCancelled, "error": "Notif was registered with another panel"})
 		return
+	}
+	if found && u.GoneAt == 0 {
+		if why := deletionOff(d, u, now); why != "" {
+			o.set(&d, map[string]any{"status": model.DeliveryCancelled, "error": why})
+			return
+		}
 	}
 	cfg := p.cfg
 	if !d.Urgent {
@@ -378,9 +395,16 @@ func (o *Outbox) process(ctx context.Context, p *pass, id uint) {
 	for _, b := range blocks {
 		blocked[b.ChannelID] = b.Value
 	}
+	if d.Kind == notices.KindDeletingSoon {
+		// The days left are counted again: it may have waited since.
+		at, days := number(d, "delete_at"), number(d, "days")
+		if at > 0 {
+			d.Vars.V["days"] = strconv.FormatInt(notices.DaysUntil(at, now.Unix(), days), 10)
+		}
+	}
 	lang := notices.Language(u, cfg.Language)
 	to := channel.Recipient{UserID: u.ID, Name: u.Name, Contact: u.Contact.V, Lang: lang}
-	subRead := false
+	subRead, accountRead := false, false
 	for _, ch := range order {
 		if done[ch.ID] {
 			continue
@@ -425,6 +449,29 @@ func (o *Outbox) process(ctx context.Context, p *pass, id uint) {
 		if wait := o.take(ch); wait > 0 {
 			o.set(&d, map[string]any{"status": model.DeliveryQueued, "next_at": now.Add(wait).Unix()})
 			return
+		}
+		if d.Kind == notices.KindDeletingSoon && !accountRead && o.Account != nil {
+			// The copy may not have a renewal yet, so the panel is asked
+			// just before the send: once the channel has a token, or a long
+			// queue would ask again at every wait. No answer keeps the
+			// notice for another minute, as with the link.
+			accountRead = true
+			fresh, err := o.account(ctx, u.ID)
+			if err != nil {
+				o.set(&d, map[string]any{
+					"status": model.DeliveryQueued, "next_at": now.Add(time.Minute).Unix(),
+					"error": "the account could not be read from the panel: " + err.Error(),
+				})
+				return
+			}
+			if fresh.GoneAt > 0 {
+				o.set(&d, map[string]any{"status": model.DeliveryFailed, "error": "the account is no longer on the panel"})
+				return
+			}
+			if why := deletionOff(d, fresh, now); why != "" {
+				o.set(&d, map[string]any{"status": model.DeliveryCancelled, "error": why})
+				return
+			}
 		}
 		a := o.attempt(d, ch, model.AttemptStarted, "")
 		// A send in hand finishes within its own timeout even while Notif
@@ -485,12 +532,37 @@ func (o *Outbox) process(ctx context.Context, p *pass, id uint) {
 	o.set(&d, map[string]any{"status": model.DeliveryFailed, "channel_id": d.ChannelID, "error": msg})
 }
 
-// LinkWait and SendWait bound one delivery's work in hand: reading the
-// link from the panel, then one channel's send. A stop waits for both
+// number is a figure the delivery recorded when it was raised, 0 for none.
+func number(d model.Delivery, key string) int64 {
+	n, _ := strconv.ParseInt(d.Vars.V[key], 10, 64)
+	return n
+}
+
+// deletionOff is why a notice of a coming deletion is not to be sent for
+// the account as it is now, "" when it still is: the panel's deletion
+// stands only for the expiry it was announced for, so any other one — a
+// renewal, a date edited by hand, a bulk extension — has called it off.
+func deletionOff(d model.Delivery, u model.User, now time.Time) string {
+	if d.Kind != notices.KindDeletingSoon {
+		return ""
+	}
+	if expiry := number(d, "expiry"); expiry > 0 && u.Expiry != expiry {
+		return "the account's expiry has changed since: the deletion is off"
+	}
+	if at := number(d, "delete_at"); at > 0 && at <= now.Unix() {
+		return "the date of the deletion has passed"
+	}
+	return ""
+}
+
+// LinkWait, AccountWait and SendWait bound one delivery's work in hand:
+// reading the link from the panel, reading the account for a notice of a
+// coming deletion, then one channel's send. A stop waits for them all
 // (main's shutdownWait is longer).
 const (
-	LinkWait = 10 * time.Second
-	SendWait = 30 * time.Second
+	LinkWait    = 10 * time.Second
+	AccountWait = 5 * time.Second
+	SendWait    = 30 * time.Second
 )
 
 // subURL is an account's subscription link, read from the panel.
@@ -501,6 +573,13 @@ func (o *Outbox) subURL(ctx context.Context, userID uint) (string, error) {
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), LinkWait)
 	defer cancel()
 	return o.SubURL(rctx, userID)
+}
+
+// account is an account as the panel has it now.
+func (o *Outbox) account(ctx context.Context, userID uint) (model.User, error) {
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), AccountWait)
+	defer cancel()
+	return o.Account(rctx, userID)
 }
 
 // block records that a channel no longer reaches a user at value.

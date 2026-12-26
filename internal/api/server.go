@@ -121,6 +121,7 @@ func New(gdb *gorm.DB, a *addon.Addon, cfg config.Config, version string, spa fs
 		}()
 	}
 	s.outbox.SubURL = s.subURL
+	s.outbox.Account = s.accountNow
 	if changed, err := settings.ApplyInstallAddress(gdb, cfg.PublicURL); err != nil {
 		log.Printf("setup: the install's public_url: %v", err)
 	} else if changed {
@@ -144,6 +145,17 @@ func New(gdb *gorm.DB, a *addon.Addon, cfg config.Config, version string, spa fs
 	a.OnSetup(s.registered)
 	a.OnEventErr(s.event)
 	return s, nil
+}
+
+// accountNow reads an account from the panel, and brings the copy up to
+// date with it; one the panel no longer has is the copy's, marked gone.
+func (s *Server) accountNow(ctx context.Context, userID uint) (model.User, error) {
+	u, err := s.users.One(ctx, userID)
+	if err != nil && panel.IsStatus(err, http.StatusNotFound) {
+		u = model.User{}
+		err = s.db.First(&u, userID).Error
+	}
+	return u, err
 }
 
 // subURL reads an account's subscription link from the panel.

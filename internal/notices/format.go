@@ -74,6 +74,19 @@ func Date(unix int64, lang, calendar string, loc *time.Location) string {
 	}
 }
 
+// DaysUntil is the whole days a notice says are left until at, a part of
+// one counted as one: at least 1, and no more than most when most is given
+// (the panel's own count). The clocks of Notif and the panel may differ by a
+// few minutes, so that much over a whole day is not a day more.
+func DaysUntil(at, now, most int64) int64 {
+	const slack = 10 * 60
+	days := max((at-now-slack+86399)/86400, 1)
+	if most > 0 {
+		days = min(days, most)
+	}
+	return days
+}
+
 var units = map[string][2]string{
 	"en": {"GB", "MB"},
 	"fa": {"گیگابایت", "مگابایت"},

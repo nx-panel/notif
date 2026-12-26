@@ -222,11 +222,12 @@ func run() error {
 }
 
 // shutdownWait bounds the wait for the background work on the way out:
-// a delivery in hand reads the link (outbox.LinkWait) and makes one send
-// (outbox.SendWait), and the next channel waits for the next start. The
-// service managers wait longer than this: the compose file's
-// stop_grace_period and the unit's TimeoutStopSec are 60 seconds.
-const shutdownWait = outbox.LinkWait + outbox.SendWait + 5*time.Second
+// a delivery in hand reads the link (outbox.LinkWait) and the account
+// (outbox.AccountWait) and makes one send (outbox.SendWait), and the next
+// channel waits for the next start. The service managers wait longer than
+// this: the compose file's stop_grace_period and the unit's TimeoutStopSec
+// are 60 seconds.
+const shutdownWait = outbox.LinkWait + outbox.AccountWait + outbox.SendWait + 5*time.Second
 
 // adminCmd is the recovery path: set an admin's password (making the
 // account if it is not there), turning its second factor off and ending its

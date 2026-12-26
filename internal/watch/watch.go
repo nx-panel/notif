@@ -134,6 +134,29 @@ var supersedes = map[string][]string{
 	"restored":  {"admin_enabled"},
 }
 
+// callOff cancels an account's notices of a coming deletion that are still
+// waiting, however long, when its expiry is no longer the one they were
+// raised for. A renewal that only added traffic leaves the expiry, and with
+// it the panel's deletion, so the notice stays. What changes the date
+// without a user.renewed is caught when the notice is sent (internal/outbox).
+func (w *Watch) callOff(u model.User) error {
+	var ds []model.Delivery
+	waiting := []string{model.DeliveryQueued, model.DeliveryHeld}
+	if err := w.DB.Where("user_id = ? AND kind = ? AND status IN ?", u.ID, notices.KindDeletingSoon, waiting).Find(&ds).Error; err != nil {
+		return err
+	}
+	for _, d := range ds {
+		if d.Vars.V["expiry"] == strconv.FormatInt(u.Expiry, 10) {
+			continue
+		}
+		if err := w.DB.Model(&model.Delivery{}).Where("id = ? AND status IN ?", d.ID, waiting).
+			Updates(map[string]any{"status": model.DeliveryCancelled, "error": "the account was renewed: the deletion is off"}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // supersede cancels an account's edit notices of kinds still waiting from
 // the last few minutes: an event has just told the same change.
 func (w *Watch) supersede(userID uint, kinds []string) error {
@@ -194,6 +217,7 @@ func (w *Watch) Event(e addon.Event, u model.User) error {
 		Volume int64  `json:"volume"`
 		// user.deleting_soon: the date the panel's automatic delete keeps to.
 		DeletesAt int64 `json:"deletesAt"`
+		DaysLeft  int64 `json:"daysLeft"`
 	}
 	_ = json.Unmarshal(e.Data, &data)
 	// The enforcer's disabling for the account's own expiry or volume is
@@ -213,12 +237,18 @@ func (w *Watch) Event(e addon.Event, u model.User) error {
 		vars["volume"] = strconv.FormatInt(data.Volume, 10)
 	}
 	if kind == "deleting_soon" {
-		left := data.DeletesAt - w.now().Unix()
-		if left <= 0 {
+		now := w.now().Unix()
+		if data.DeletesAt <= now {
 			return nil // delivered too late to act on: the deletion tells itself
 		}
 		vars["delete_at"] = strconv.FormatInt(data.DeletesAt, 10)
-		vars["days"] = strconv.FormatInt((left+86399)/86400, 10)
+		vars["days"] = strconv.FormatInt(notices.DaysUntil(data.DeletesAt, now, data.DaysLeft), 10)
+	}
+	if kind == "renewed" {
+		// Whether or not the renewal itself is told.
+		if err := w.callOff(u); err != nil {
+			return err
+		}
 	}
 	st, err := w.state()
 	if err != nil {

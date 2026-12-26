@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -533,5 +534,111 @@ func TestAForgottenDeliveryIsDropped(t *testing.T) {
 	o.ProcessDue(context.Background())
 	if got := sent("first"); len(got) != 1 || got[0] != "zed:hi zed" {
 		t.Fatalf("the new panel's delivery: %v", got)
+	}
+}
+
+// TestADeletionCalledOffIsNotTold: a notice of a coming deletion held by
+// the quiet hours is cancelled when the account's expiry has moved since,
+// by the copy or by the panel's own word where the copy is behind; a panel
+// that does not answer keeps it a minute; one still true is sent, with the
+// days that are left by then.
+func TestADeletionCalledOffIsNotTold(t *testing.T) {
+	o, gdb, now := fixture(t)
+	ctx := context.Background()
+	if err := settings.SaveDelivery(gdb, settings.Delivery{TimeZone: "UTC", QuietEnabled: true, QuietFrom: "22:00", QuietTo: "08:00"}); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 10, 4, 23, 30, 0, 0, time.UTC)
+	expiry := now.Unix() - 90*86400
+	gdb.Model(&model.User{}).Where("1 = 1").Update("expiry", expiry)
+	soon := func(key string, user uint, at int64) {
+		t.Helper()
+		if _, err := o.Enqueue(model.Delivery{Key: key, UserID: user, Kind: "deleting_soon", Vars: model.JSON[map[string]string]{V: map[string]string{
+			"expiry": fmt.Sprint(expiry), "delete_at": fmt.Sprint(at), "days": "3",
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := now.Unix() + 3*86400
+	soon("edited", 1, at)
+	soon("true", 2, at)
+	soon("late", 2, now.Unix()+3600)
+	o.ProcessDue(ctx)
+	if d := status(t, gdb, "edited"); d.Status != model.DeliveryHeld {
+		t.Fatalf("at night %+v", d)
+	}
+	// A date edited by hand: no event, only the copy knows.
+	gdb.Model(&model.User{}).Where("id = 1").Update("expiry", expiry+86400)
+	var fail error
+	fresh := map[uint]model.User{2: {ID: 2, Expiry: expiry}}
+	reads := 0
+	o.Account = func(_ context.Context, id uint) (model.User, error) {
+		reads++
+		return fresh[id], fail
+	}
+	fail = errors.New("down")
+	*now = time.Date(2026, 10, 5, 8, 0, 0, 0, time.UTC)
+	o.ProcessDue(ctx)
+	if d := status(t, gdb, "edited"); d.Status != model.DeliveryCancelled || d.Error == "" {
+		t.Fatalf("edited %+v", d)
+	}
+	if d := status(t, gdb, "late"); d.Status != model.DeliveryCancelled {
+		t.Fatalf("past its date %+v", d)
+	}
+	d := status(t, gdb, "true")
+	if d.Status != model.DeliveryQueued || d.NextAt != now.Add(time.Minute).Unix() || d.Error == "" || reads != 1 {
+		t.Fatalf("with the panel down, %d reads: %+v", reads, d)
+	}
+	// The panel answers a day later: two days are left, not three.
+	fail = nil
+	*now = now.Add(24 * time.Hour)
+	o.ProcessDue(ctx)
+	if d := status(t, gdb, "true"); d.Status != model.DeliverySent {
+		t.Fatalf("still true %+v", d)
+	}
+	if got := sent("first"); len(got) != 1 || !strings.Contains(got[0], "in 2 days") {
+		t.Fatalf("sent %v", got)
+	}
+	// Renewed or deleted on the panel, and the copy does not know yet.
+	at = now.Unix() + 3*86400
+	fresh[2] = model.User{ID: 2, Expiry: expiry + 120*86400}
+	soon("behind", 2, at)
+	o.ProcessDue(ctx)
+	if d := status(t, gdb, "behind"); d.Status != model.DeliveryCancelled {
+		t.Fatalf("renewed on the panel %+v", d)
+	}
+	fresh[2] = model.User{ID: 2, Expiry: expiry, GoneAt: 1}
+	soon("gone", 2, at)
+	o.ProcessDue(ctx)
+	if d := status(t, gdb, "gone"); d.Status != model.DeliveryFailed {
+		t.Fatalf("deleted on the panel %+v", d)
+	}
+	if got := sent("first"); len(got) != 1 {
+		t.Fatalf("sent %v", got)
+	}
+}
+
+// TestAnAccountNotReadIsNotGone: a copy that could not be read keeps the
+// notice for another minute instead of failing it as a deleted account's.
+func TestAnAccountNotReadIsNotGone(t *testing.T) {
+	o, gdb, now := fixture(t)
+	broken := true
+	if err := gdb.Callback().Query().Before("gorm:query").Register("test:broken", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*model.User); ok && broken {
+			_ = tx.AddError(errors.New("disk I/O error"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	o.Enqueue(custom("kept", 1))
+	o.ProcessDue(context.Background())
+	if d := status(t, gdb, "kept"); d.Status != model.DeliveryQueued || d.NextAt != now.Add(time.Minute).Unix() {
+		t.Fatalf("not read: %+v", d)
+	}
+	broken = false
+	*now = now.Add(time.Minute)
+	o.ProcessDue(context.Background())
+	if d := status(t, gdb, "kept"); d.Status != model.DeliverySent {
+		t.Fatalf("read again: %+v", d)
 	}
 }
