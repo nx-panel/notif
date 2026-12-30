@@ -6,6 +6,7 @@ import Button from 'primevue/button'
 import Select from 'primevue/select'
 import { api } from '../api'
 import { locales, setLocale, type Locale } from '../i18n'
+import { getTheme, setTheme, themes, type Theme } from '../theme'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -34,6 +35,13 @@ async function signOut() {
 function pick(l: Locale) {
   setLocale(l)
 }
+
+const theme = ref(getTheme())
+const themeChoices = computed(() => themes.map((v) => ({ value: v, label: t('theme.' + v) })))
+function pickTheme(v: Theme) {
+  theme.value = v
+  setTheme(v)
+}
 </script>
 
 <template>
@@ -58,6 +66,15 @@ function pick(l: Locale) {
           :aria-label="t('nav.language')"
           fluid
           @update:model-value="pick"
+        />
+        <Select
+          :model-value="theme"
+          :options="themeChoices"
+          option-label="label"
+          option-value="value"
+          :aria-label="t('theme.label')"
+          fluid
+          @update:model-value="pickTheme"
         />
         <Button
           :label="t('nav.signOut')"

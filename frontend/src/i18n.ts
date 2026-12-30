@@ -18,6 +18,12 @@ const en = {
     notices: 'Notices',
     messages: 'Messages',
   },
+  theme: {
+    label: 'Theme',
+    auto: 'As the system',
+    light: 'Light',
+    dark: 'Dark',
+  },
   login: {
     title: 'Sign in',
     username: 'Username',
@@ -559,6 +565,12 @@ const fa: Messages = {
     notices: 'اعلان‌ها',
     messages: 'پیام‌ها',
   },
+  theme: {
+    label: 'پوسته',
+    auto: 'مطابق سیستم',
+    light: 'روشن',
+    dark: 'تیره',
+  },
   login: {
     title: 'ورود',
     username: 'نام کاربری',
@@ -1098,6 +1110,12 @@ const ru: Messages = {
     users: 'Аккаунты',
     notices: 'Уведомления',
     messages: 'Сообщения',
+  },
+  theme: {
+    label: 'Тема',
+    auto: 'Как в системе',
+    light: 'Светлая',
+    dark: 'Тёмная',
   },
   login: {
     title: 'Вход',
@@ -1640,6 +1658,12 @@ const zh: Messages = {
     users: '账户',
     notices: '通知',
     messages: '消息',
+  },
+  theme: {
+    label: '主题',
+    auto: '跟随系统',
+    light: '浅色',
+    dark: '深色',
   },
   login: {
     title: '登录',
